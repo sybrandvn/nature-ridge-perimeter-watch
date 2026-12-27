@@ -95,6 +95,9 @@ classification:
     warmup_exit_outside_fraction_max: 0.30
     warmup_exit_classifiable_fraction_min: 0.8
     warmup_exit_bottom_left_fraction_min: 0.6
+    # Green absent from the local background on at least three torso samples.
+    # The strongest three-sample reading on a reviewed resident was 0.152.
+    green_uniform_fraction_min: 0.20
 
   environment:
     # classify() docstring, "environment_candidate". A PEAK over frames.
@@ -201,6 +204,13 @@ classification:
   insect:
     jitter_min: 50
     solidity_max: 0.85
+
+  # Near sunset, the second-largest lit hue band must still cover 3% of the scene.
+  # This retained the reviewed resident footage at dusk and excluded the colour
+  # casts in the reviewed evening patrol clips.
+  resident:
+    dusk_minutes_max: 30
+    dusk_ambient_colour_diversity_min: 0.03
 
   # is_blinding_foreground()'s docstring. A bright obstruction against the lens
   # is a maintenance signal, orthogonal to classify()'s category -- but a

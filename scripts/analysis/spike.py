@@ -44,7 +44,7 @@ from src.config import (  # noqa: E402
     load_app_config,
     load_cameras_config,
 )
-from src.features import is_daylight, time_of_day  # noqa: E402
+from src.features import clip_light_context, daylight_hint, time_of_day  # noqa: E402
 from src.scoring import extract_clip_features  # noqa: E402
 
 FEATURE_COLUMNS = (
@@ -54,6 +54,7 @@ FEATURE_COLUMNS = (
     "label",
     "time_of_day",
     "is_daylight",
+    "minutes_from_daylight_boundary",
     "scored_motion_present",
     "outside_pixel_fraction",
     "zone_classifiable_fraction",
@@ -75,6 +76,8 @@ FEATURE_COLUMNS = (
     "solidity",
     "saturation_ratio",
     "color_fraction",
+    "ambient_colour_diversity",
+    "green_uniform_fraction",
     "green_light_ratio",
     "green_light_flicker",
     "whole_frame_green_ratio",
@@ -163,7 +166,10 @@ def run_spike(
 
     rows: list[dict[str, Any]] = []
     for clip in iter_labelled_clips_with_files(conn, camera_id=camera_id):
-        features = extract_clip_features(clip["file_path"], camera.zone_at(clip["timestamp"]))
+        timestamp = clip["timestamp"]
+        features = extract_clip_features(
+            clip["file_path"], camera.zone_at(timestamp), daylight_hint=daylight_hint(timestamp)
+        )
         if features is None:
             continue
         rows.append(
@@ -177,7 +183,7 @@ def run_spike(
                     window_start=operating_window_start,
                     window_end=operating_window_end,
                 ),
-                "is_daylight": is_daylight(clip["timestamp"]),
+                **clip_light_context(timestamp),
                 **features,
             }
         )

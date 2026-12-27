@@ -1411,6 +1411,80 @@ def _appearance_features(
     }
 
 
+def _green_clothing_mask(hsv: np.ndarray) -> np.ndarray:
+    """Muted green through cyan in the camera's colour footage."""
+    hue, saturation, value = cv2.split(hsv)
+    return (
+        (hue >= 26) & (hue <= 83) & (saturation >= 24)
+        & (value >= 25) & (value <= 175)
+    )
+
+
+def _torso_green_fraction(
+    hsv: np.ndarray, contour: np.ndarray, background_green: np.ndarray
+) -> float:
+    x, y, width, height = cv2.boundingRect(contour)
+    if height < 14 or width > height:
+        return 0.0
+
+    # Sample the central torso of the moving silhouette, away from its edges.
+    top, bottom = int(height * 0.25), int(height * 0.65)
+    left, right = int(width * 0.18), int(width * 0.82)
+    contour_mask = np.zeros((height, width), dtype=np.uint8)
+    cv2.drawContours(
+        contour_mask, [contour], -1, 1, cv2.FILLED, offset=(-x, -y)
+    )
+    torso = contour_mask[top:bottom, left:right].astype(bool)
+    pixel_count = np.count_nonzero(torso)
+    if pixel_count < 30:
+        return 0.0
+    rows = slice(y + top, y + bottom)
+    columns = slice(x + left, x + right)
+    green = _green_clothing_mask(hsv[rows, columns])
+    return np.count_nonzero(torso & green & ~background_green[rows, columns]) / pixel_count
+
+
+def _inside_appearance_features(detection: ClipDetection) -> dict[str, float]:
+    frames = detection.frames
+    if len(frames) < 3:
+        return {}
+
+    # A median of sampled colour frames discounts recurring green fence and foliage.
+    samples = [f.frame for f in frames[::max(1, len(frames) // 9)]]
+    background = np.median(samples, axis=0).astype(np.uint8)
+    background_green = _green_clothing_mask(cv2.cvtColor(background, cv2.COLOR_BGR2HSV))
+    ambient_fractions: list[float] = []
+    torso_fractions: list[float] = []
+    for detected in frames:
+        hsv = cv2.cvtColor(detected.frame, cv2.COLOR_BGR2HSV)
+        hue, saturation, value = cv2.split(hsv)
+        lit_colour = (saturation > 30) & (value >= 65) & (value <= 245)
+        hue_counts = sorted((
+            np.count_nonzero(lit_colour & ((hue <= 25) | (hue >= 160))),
+            np.count_nonzero(lit_colour & (hue >= 26) & (hue <= 89)),
+            np.count_nonzero(lit_colour & (hue >= 90) & (hue < 160)),
+        ))
+        # Demand a second substantial colour band to discount a scene-wide cast.
+        ambient_fractions.append(hue_counts[1] / hue.size)
+        if (
+            detected.largest is not None
+            and detected.centroid is not None
+            and not detected.recovered
+            and not detected.filled_by_reverse
+            and not detected.filled_by_anchor
+            and not _frame_is_merged(detection, detected.index)
+        ):
+            torso_fractions.append(
+                _torso_green_fraction(hsv, detected.largest, background_green)
+            )
+
+    return {
+        "ambient_colour_diversity": _median(ambient_fractions),
+        # A single green patch can be compression noise or foreground overlap.
+        "green_uniform_fraction": sorted(torso_fractions)[-3] if len(torso_fractions) >= 3 else 0.0,
+    }
+
+
 def _temporal_features(
     detection: ClipDetection, summary: _DetectionFeatureSummary
 ) -> dict[str, float]:
@@ -1720,10 +1794,19 @@ def features_from_detection(
     if geometry_observations is None:
         return None
     metric_observations = metric_observations_from_detection(detection, fps=fps)
+    geometry = geometry_features_from_observations(geometry_observations, zone)
+    inside_appearance = {}
+    if (
+        daylight_hint is not False
+        and geometry["zone_classifiable_fraction"] > 0.0
+        and geometry["outside_pixel_fraction"] == 0.0
+    ):
+        inside_appearance = _inside_appearance_features(detection)
 
     return {
         "scored_motion_present": 1.0,
-        **geometry_features_from_observations(geometry_observations, zone),
+        **geometry,
+        **inside_appearance,
         **_appearance_features(
             summary,
             exclude_mask=ignore_mask,

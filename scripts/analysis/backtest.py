@@ -63,14 +63,8 @@ _IDENTITY_COLUMNS = (
     "reason",
     "blinding_foreground",
 )
-# `is_daylight` is deliberately NOT in this list (fixed 2026-09-09) -- it is
-# the real exogenous signal classify_detailed() reads to split
-# resident_candidate from guard_candidate (see run_backtest below), and
-# dropping it from REPORT_COLUMNS/features_json meant no recorded backtest
-# row could be replayed faithfully: re-running classify_detailed() on a
-# stored features_json would silently default every clip to features.get(
-# "is_daylight", False) == night. Kept a plain float (0.0/1.0), matching
-# every other REPORT_COLUMNS value's type, rather than a bare bool.
+# Keep the numeric daylight context in both CSV and stored feature rows so
+# replays reach the same resident and guard verdicts.
 _NON_NUMERIC = ("channel_id", "message_id", "camera_id", "label", "time_of_day")
 REPORT_COLUMNS = (
     *_IDENTITY_COLUMNS,

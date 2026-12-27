@@ -773,6 +773,9 @@ _GOLDEN_THRESHOLDS = {
     # docstring for the full derivation and the one miss's explanation.
     "neighbour_subject_height_min": 0.9,
     "neighbour_subject_height_max": 2.2,
+    "green_uniform_fraction_min": 0.20,
+    "resident_dusk_minutes_max": 30.0,
+    "resident_dusk_ambient_colour_diversity_min": 0.03,
 }
 
 

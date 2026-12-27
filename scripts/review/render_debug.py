@@ -71,6 +71,7 @@ from src.event_keys import event_key as _event_key  # noqa: E402
 from src.features import (  # noqa: E402
     FLASHLIGHT_CANDIDATE_MIN_RATIO,
     FLASHLIGHT_SUBJECT_THRESHOLD,
+    clip_light_context,
     daylight_hint,
     flashlight_bbox_overlap,
     green_light_mask,
@@ -116,7 +117,7 @@ DEFAULTS = {
     "flare_tolerance": 3.0,
     "max_flare_fraction": 0.4,
 }
-DEBUG_RENDER_VERSION = 3
+DEBUG_RENDER_VERSION = 4
 REVIEW_DEBUG_ROOT = Path("data/reports/debug")
 
 COLOR_TRACKED = (255, 0, 255)
@@ -637,7 +638,6 @@ def render_clip(
     capture = cv2.VideoCapture(video_path)
     source_fps = sane_fps(capture.get(cv2.CAP_PROP_FPS))
     capture.release()
-    timestamp_daylight = is_daylight(timestamp) if timestamp is not None else None
     timestamp_daylight_hint = daylight_hint(timestamp)
     warmup_motion = warmup_motion_analysis(
         detection,
@@ -654,17 +654,15 @@ def render_clip(
         daylight_hint=timestamp_daylight_hint,
         warmup_motion=warmup_motion,
     )
-    if features is not None and timestamp_daylight is not None:
-        features["is_daylight"] = float(timestamp_daylight)
+    if features is not None and timestamp is not None:
+        features.update(clip_light_context(timestamp))
     classification = classify_detailed(features, camera_id=camera_id)
 
     width, height = detection.frame_width * scale, detection.frame_height * scale
     # None unless this camera opted in via `metric_calibration` in cameras.yaml.
     calib = calibrate(zone, detection.frame_width, detection.frame_height)
-    # The base per-frame readings plus the clip-level classification/evidence
-    # rows need 27 lines. Keep the panel tall enough that the new diagnostics
-    # are visible instead of silently falling below the encoded frame.
-    hud_height = 370
+    # Leave room for clip evidence and the optional overrides row.
+    hud_height = 384
     overrides = [
         f"{name}={value}"
         for name, value in (
@@ -1124,6 +1122,11 @@ def render_clip(
                         "clip color / sun daylight",
                         f"{features.get('color_fraction', 0.0):.2f}"
                         + (" / yes" if sun_daylight else " / no"),
+                    ),
+                    (
+                        "ambient hues / uniform",
+                        f"{features.get('ambient_colour_diversity', 0.0):.3f} / "
+                        f"{features.get('green_uniform_fraction', 0.0):.3f}",
                     ),
                 ]
             if overrides:

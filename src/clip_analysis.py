@@ -9,7 +9,7 @@ from typing import Any
 
 from src.classify import ClassificationResult, classify_detailed, is_blinding_foreground
 from src.config import Camera, ThresholdsConfig
-from src.features import daylight_hint, is_daylight
+from src.features import clip_light_context, daylight_hint, is_daylight
 from src.motion import extraction_fingerprint, get_cached_features, put_cached_features
 from src.reference_bg import era_of, load_reference_image, reference_for
 from src.scoring import extract_clip_features
@@ -92,7 +92,7 @@ def analyze_clip(
                 features=features,
             )
     if features is not None:
-        features["is_daylight"] = float(is_daylight(timestamp))
+        features.update(clip_light_context(timestamp))
     return ClipAnalysis(
         classification=classify_detailed(features, camera_id=camera.id),
         features=features,

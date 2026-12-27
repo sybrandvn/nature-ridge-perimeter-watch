@@ -936,6 +936,14 @@ def is_twilight(
     )
 
 
+def clip_light_context(timestamp_utc: str) -> dict[str, float]:
+    """Timestamp features used to classify clips and replay their verdicts."""
+    return {
+        "is_daylight": float(is_daylight(timestamp_utc)),
+        "minutes_from_daylight_boundary": minutes_from_daylight_boundary(timestamp_utc),
+    }
+
+
 def daylight_hint(timestamp_utc: str | None) -> bool | None:
     """Exogenous "could this clip plausibly have ambient daylight colour in it"
     answer, for `src.scoring.extract_clip_features(daylight_hint=...)`.

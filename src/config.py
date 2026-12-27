@@ -750,6 +750,9 @@ class ClassificationThresholds:
     long_flare_frames_min: float
     neighbour_subject_height_min: float
     neighbour_subject_height_max: float
+    green_uniform_fraction_min: float
+    resident_dusk_minutes_max: float
+    resident_dusk_ambient_colour_diversity_min: float
 
 
 # field name -> (yaml section, yaml key). The nesting exists for the humans
@@ -779,6 +782,7 @@ _CLASSIFICATION_FIELDS: Mapping[str, tuple[str, str]] = {
         "guard",
         "warmup_exit_bottom_left_fraction_min",
     ),
+    "green_uniform_fraction_min": ("guard", "green_uniform_fraction_min"),
     "blob_count_peak_min": ("environment", "blob_count_peak_min"),
     "blob_count_median_min": ("environment", "blob_count_median_min"),
     "implausible_height_fraction_min": ("environment", "implausible_height_fraction_min"),
@@ -829,6 +833,11 @@ _CLASSIFICATION_FIELDS: Mapping[str, tuple[str, str]] = {
     "long_flare_frames_min": ("blinding", "long_flare_frames_min"),
     "neighbour_subject_height_min": ("neighbour", "subject_height_min"),
     "neighbour_subject_height_max": ("neighbour", "subject_height_max"),
+    "resident_dusk_minutes_max": ("resident", "dusk_minutes_max"),
+    "resident_dusk_ambient_colour_diversity_min": (
+        "resident",
+        "dusk_ambient_colour_diversity_min",
+    ),
 }
 
 

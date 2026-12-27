@@ -78,7 +78,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src import db  # noqa: E402
 from src.classify import classify  # noqa: E402
 from src.config import load_app_config, load_cameras_config  # noqa: E402
-from src.features import daylight_hint, is_daylight  # noqa: E402
+from src.features import clip_light_context, daylight_hint, is_daylight  # noqa: E402
 from src.reference_bg import (  # noqa: E402
     era_of,
     load_manifest,
@@ -164,7 +164,7 @@ def main() -> None:
             reference_background=reference,
         )
         if features is not None and entry.get("timestamp"):
-            features["is_daylight"] = is_daylight(entry["timestamp"])
+            features.update(clip_light_context(entry["timestamp"]))
         category = classify(features, camera_id=entry["camera_id"])
         checked += 1
         alerted = category in ALERT_CATEGORIES

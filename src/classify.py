@@ -350,7 +350,7 @@ Rules:
     work from 2026-08-30 smooths out the erratic jitter it used to key on.
     Left in place, not removed, pending a decision on a replacement.)
   - guard_candidate (inside-only fallback) / resident_candidate: zone_classifiable_fraction
-    > 0 and outside_pixel_fraction == 0.0 (added 2026-09-06, split by real
+    > 0 and outside_pixel_fraction == 0.0 (added 2026-09-06, split by
     `is_daylight` 2026-09-07). Deliberately the LAST rule, so it can only ever
     reclassify what would otherwise fall through to `unclassified` -- it
     cannot override any positive classification above. The guard patrols
@@ -378,14 +378,12 @@ Rules:
     first and rejected: `color_fraction > 0.15` on this same rule's hits would
     reclassify 85/132 (64%) of currently-correct guard clips as resident,
     because a guard's own flashlight raises whole-frame saturation the same
-    way ambient daylight does (the same "DAYLIGHT GATE IS SELF-DEFEATING"
-    confound as `green_light_ratio`'s own gate). With the real sun-time
-    signal instead, only 9/132 (6.8%) of guard's rule-7 hits are real
-    daylight, and both outcomes here are suppressed/non-alerting categories
-    either way -- this is a labelling-quality improvement with zero change to
-    what alerts. Only 2 of resident's 6 rule-7 hits are real daylight (n=2,
-    explicitly a LEAD not a certified split -- residents are seen at night
-    too, this only catches the subset that happens to be daylight).
+    way ambient daylight does. Since 2026-12-10, the fallback also samples
+    green on the tracked torso across three detections and discounts green already
+    present in the background. Sustained uniform evidence can tag a patrol
+    during daylight or dusk. Within 30 minutes after estimated sunset, a
+    second broad band of scene colour allows a resident candidate at dusk.
+    These checks run after the existing alert rules.
 
 REJECTED, do not re-add without new data: gating the HIGH-priority incident
 channel on `metric_aspect` (height/width in metres). It looked strong --
@@ -568,6 +566,7 @@ def classify_detailed(
     `insufficient_detection_evidence`, `outside_colour`,
     `outside_no_colour`, `warmup_inside_terminal_artifact`, `cam15_mixed_environment`,
     `outside_person_daylight`, `jitter_solidity`,
+    `inside_only_green_uniform`, `inside_only_dusk`,
     `inside_only_daylight`, `inside_only_night`, `no_rule_matched`), never
     renamed or reused for a different rule -- a caller may match on it.
     `camera_id` scopes `cam15_mixed_environment` to the reviewed camera; an
@@ -994,14 +993,48 @@ def classify_detailed(
         and features["outside_pixel_fraction"] == 0.0
     ):
         is_daylight = features.get("is_daylight", False)
+        minutes_from_boundary = features.get("minutes_from_daylight_boundary", -1.0)
+        ambient_colour_diversity = features.get("ambient_colour_diversity", 0.0)
+        is_lit_dusk = (
+            not is_daylight
+            and 0.0 <= minutes_from_boundary <= thresholds.resident_dusk_minutes_max
+            and ambient_colour_diversity >= thresholds.resident_dusk_ambient_colour_diversity_min
+        )
+        inside_evidence = {
+            "zone_classifiable_fraction": features["zone_classifiable_fraction"],
+            "outside_pixel_fraction": features["outside_pixel_fraction"],
+            "is_daylight": is_daylight,
+        }
+        if (
+            (is_daylight or is_lit_dusk)
+            and features.get("outside_frame_fraction", 0.0) == 0.0
+            and features.get("green_uniform_fraction", 0.0) >= thresholds.green_uniform_fraction_min
+        ):
+            return ClassificationResult(
+                "guard_candidate",
+                "inside_only_green_uniform",
+                {
+                    **inside_evidence,
+                    "outside_frame_fraction": features.get("outside_frame_fraction", 0.0),
+                    "green_uniform_fraction": features["green_uniform_fraction"],
+                    "minutes_from_daylight_boundary": minutes_from_boundary,
+                    "ambient_colour_diversity": ambient_colour_diversity,
+                },
+            )
+        if is_lit_dusk:
+            return ClassificationResult(
+                "resident_candidate",
+                "inside_only_dusk",
+                {
+                    **inside_evidence,
+                    "minutes_from_daylight_boundary": minutes_from_boundary,
+                    "ambient_colour_diversity": ambient_colour_diversity,
+                },
+            )
         return ClassificationResult(
             "resident_candidate" if is_daylight else "guard_candidate",
             "inside_only_daylight" if is_daylight else "inside_only_night",
-            {
-                "zone_classifiable_fraction": features.get("zone_classifiable_fraction", 0.0),
-                "outside_pixel_fraction": features["outside_pixel_fraction"],
-                "is_daylight": is_daylight,
-            },
+            inside_evidence,
         )
     return ClassificationResult("unclassified", "no_rule_matched", {})
 

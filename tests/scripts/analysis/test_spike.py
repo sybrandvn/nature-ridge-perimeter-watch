@@ -1123,7 +1123,7 @@ def _flare_then_settled(light_bgr, size: int = 60):
     return frames
 
 
-def test_daylight_hint_no_longer_gates_the_scored_frame_features(monkeypatch):
+def test_daylight_hint_does_not_gate_scored_frame_flashlight_features(monkeypatch):
     # The scored-frame green features are now protected by the saturation
     # floor instead of a whole-frame veto, so the hint must not change them.
     frames = [_foliage_frame(pos, subject=(40, 255, 40)) for pos in (5, 12, 19, 26, 33, 40)]
@@ -1137,6 +1137,9 @@ def test_daylight_hint_no_longer_gates_the_scored_frame_features(monkeypatch):
     # FFT reductions; daylight_hint does not participate in that feature.
     shift_scores = [result.pop("global_camera_shift_score") for result in out.values()]
     assert max(shift_scores) - min(shift_scores) < 0.01
+    for key in ("ambient_colour_diversity", "green_uniform_fraction"):
+        assert out[None].pop(key) == out[True].pop(key)
+        assert key not in out[False]
     assert out[True] == out[None] == out[False]
 
 
@@ -3011,7 +3014,7 @@ def test_run_spike_assembles_rows_and_skips_undetected(monkeypatch, tmp_path: Pa
     camera = Camera(id="cam01", aliases=(), order=0, zone=_ZONE, threshold_overrides={})
     cameras = CamerasConfig(cameras=(camera,), unknown_camera_id="unknown")
 
-    def fake_extract(file_path, zone, *, reference_row=None):
+    def fake_extract(file_path, zone, *, daylight_hint=None):
         if file_path == "clip1.mp4":
             return {"outside_pixel_fraction": 0.9}
         return None  # simulate no motion detected in clip2

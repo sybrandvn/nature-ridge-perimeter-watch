@@ -36,7 +36,7 @@ from src import db  # noqa: E402
 from src.classify import classify_detailed, classify_event  # noqa: E402
 from src.config import CameraZone, load_cameras_config  # noqa: E402
 from src.event_keys import event_key as _event_key  # noqa: E402
-from src.features import daylight_hint, flare_settle_index, is_daylight  # noqa: E402
+from src.features import clip_light_context, daylight_hint, flare_settle_index  # noqa: E402
 from src.motion import (  # noqa: E402
     ClipDetection,
     FrameDetection,
@@ -343,7 +343,7 @@ def audit_corpus(csv_path, db_path):
                     ),
                 )
                 if features is not None:
-                    features["is_daylight"] = float(is_daylight(meta["timestamp"]))
+                    features.update(clip_light_context(meta["timestamp"]))
                 result = classify_detailed(features, camera_id=meta["camera_id"])
                 category, reason = result.category, result.reason
                 extras.append(f"{meta['camera_id']}/{meta['message_id']}")

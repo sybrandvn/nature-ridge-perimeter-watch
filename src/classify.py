@@ -380,8 +380,11 @@ Rules:
     because a guard's own flashlight raises whole-frame saturation the same
     way ambient daylight does. Since 2026-12-10, the fallback also samples
     green on the tracked torso across three detections and discounts green already
-    present in the background. Sustained uniform evidence can tag a patrol
-    during daylight or dusk. Within 30 minutes after estimated sunset, a
+    present in the background. Sustained uniform evidence near the fence
+    can tag a patrol during daylight or dusk. For clips in the first
+    hour after sunrise, two distinct positions of a green foreground patch
+    can also identify a patrol. This requires a fully inside silhouette
+    and no observed crossing. Within 30 minutes after estimated sunset, a
     second broad band of scene colour allows a resident candidate at dusk.
     These checks run after the existing alert rules.
 
@@ -566,7 +569,7 @@ def classify_detailed(
     `insufficient_detection_evidence`, `outside_colour`,
     `outside_no_colour`, `warmup_inside_terminal_artifact`, `cam15_mixed_environment`,
     `outside_person_daylight`, `jitter_solidity`,
-    `inside_only_green_uniform`, `inside_only_dusk`,
+    `inside_only_green_uniform`, `inside_only_dawn_patrol`, `inside_only_dusk`,
     `inside_only_daylight`, `inside_only_night`, `no_rule_matched`), never
     renamed or reused for a different rule -- a caller may match on it.
     `camera_id` scopes `cam15_mixed_environment` to the reviewed camera; an
@@ -1007,20 +1010,47 @@ def classify_detailed(
         }
         if (
             (is_daylight or is_lit_dusk)
-            and features.get("outside_frame_fraction", 0.0) == 0.0
-            and features.get("green_uniform_fraction", 0.0) >= thresholds.green_uniform_fraction_min
+            and features["zone_classifiable_fraction"] == 1.0
+            and features.get("outside_frame_fraction") == 0.0
+            and features.get("fence_crossed") == 0.0
         ):
-            return ClassificationResult(
-                "guard_candidate",
-                "inside_only_green_uniform",
-                {
-                    **inside_evidence,
-                    "outside_frame_fraction": features.get("outside_frame_fraction", 0.0),
-                    "green_uniform_fraction": features["green_uniform_fraction"],
-                    "minutes_from_daylight_boundary": minutes_from_boundary,
-                    "ambient_colour_diversity": ambient_colour_diversity,
-                },
-            )
+            distance = features.get("median_fence_distance", 1.0)
+            patrol_evidence = {
+                **inside_evidence,
+                "minutes_from_daylight_boundary": minutes_from_boundary,
+                "outside_frame_fraction": features["outside_frame_fraction"],
+                "fence_crossed": features["fence_crossed"],
+                "median_fence_distance": distance,
+            }
+            if (
+                distance <= thresholds.green_uniform_fence_distance_max
+                and features.get("green_uniform_fraction", 0.0)
+                >= thresholds.green_uniform_fraction_min
+            ):
+                return ClassificationResult(
+                    "guard_candidate",
+                    "inside_only_green_uniform",
+                    {
+                        **patrol_evidence,
+                        "green_uniform_fraction": features["green_uniform_fraction"],
+                        "ambient_colour_diversity": ambient_colour_diversity,
+                    },
+                )
+            if (
+                is_daylight
+                and 0.0 <= minutes_from_boundary <= thresholds.dawn_minutes_max
+                and distance <= thresholds.dawn_fence_distance_max
+                and features.get("moving_green_area_fraction", 0.0)
+                >= thresholds.dawn_moving_green_area_fraction_min
+            ):
+                return ClassificationResult(
+                    "guard_candidate",
+                    "inside_only_dawn_patrol",
+                    {
+                        **patrol_evidence,
+                        "moving_green_area_fraction": features["moving_green_area_fraction"],
+                    },
+                )
         if is_lit_dusk:
             return ClassificationResult(
                 "resident_candidate",

@@ -751,6 +751,10 @@ class ClassificationThresholds:
     neighbour_subject_height_min: float
     neighbour_subject_height_max: float
     green_uniform_fraction_min: float
+    green_uniform_fence_distance_max: float
+    dawn_minutes_max: float
+    dawn_fence_distance_max: float
+    dawn_moving_green_area_fraction_min: float
     resident_dusk_minutes_max: float
     resident_dusk_ambient_colour_diversity_min: float
 
@@ -783,6 +787,10 @@ _CLASSIFICATION_FIELDS: Mapping[str, tuple[str, str]] = {
         "warmup_exit_bottom_left_fraction_min",
     ),
     "green_uniform_fraction_min": ("guard", "green_uniform_fraction_min"),
+    "green_uniform_fence_distance_max": ("guard", "green_uniform_fence_distance_max"),
+    "dawn_minutes_max": ("guard", "dawn_minutes_max"),
+    "dawn_fence_distance_max": ("guard", "dawn_fence_distance_max"),
+    "dawn_moving_green_area_fraction_min": ("guard", "dawn_moving_green_area_fraction_min"),
     "blob_count_peak_min": ("environment", "blob_count_peak_min"),
     "blob_count_median_min": ("environment", "blob_count_median_min"),
     "implausible_height_fraction_min": ("environment", "implausible_height_fraction_min"),

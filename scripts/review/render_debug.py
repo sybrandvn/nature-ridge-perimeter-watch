@@ -77,7 +77,6 @@ from src.features import (  # noqa: E402
     green_light_mask,
     green_light_ratio,
     is_daylight,
-    is_twilight,
     sane_fps,
 )
 from src.ground_calibration import GroundCalibration, calibrate  # noqa: E402
@@ -117,7 +116,7 @@ DEFAULTS = {
     "flare_tolerance": 3.0,
     "max_flare_fraction": 0.4,
 }
-DEBUG_RENDER_VERSION = 4
+DEBUG_RENDER_VERSION = 5
 REVIEW_DEBUG_ROOT = Path("data/reports/debug")
 
 COLOR_TRACKED = (255, 0, 255)
@@ -662,7 +661,7 @@ def render_clip(
     # None unless this camera opted in via `metric_calibration` in cameras.yaml.
     calib = calibrate(zone, detection.frame_width, detection.frame_height)
     # Leave room for clip evidence and the optional overrides row.
-    hud_height = 384
+    hud_height = 398
     overrides = [
         f"{name}={value}"
         for name, value in (
@@ -682,7 +681,6 @@ def render_clip(
     # real guard clips 13-56 minutes after sunset were reading a faint natural-foliage
     # green (all well under the 0.05 guard-candidate threshold) that the overlay drew
     # anyway, since neither the colour gate nor the strict day/night split caught them.
-    sun_daylight = timestamp is not None and (is_daylight(timestamp) or is_twilight(timestamp))
     # Scored-frame flashlight features are evaluated in daylight; only the
     # whole-frame warmup statistic has the colour/daylight veto.
     daylight_gated = False
@@ -1121,13 +1119,14 @@ def render_clip(
                     (
                         "clip color / sun daylight",
                         f"{features.get('color_fraction', 0.0):.2f}"
-                        + (" / yes" if sun_daylight else " / no"),
+                        + (" / yes" if features.get("is_daylight") else " / no"),
                     ),
                     (
                         "ambient hues / uniform",
                         f"{features.get('ambient_colour_diversity', 0.0):.3f} / "
                         f"{features.get('green_uniform_fraction', 0.0):.3f}",
                     ),
+                    ("moving green area", f"{features.get('moving_green_area_fraction', 0.0):.5f}"),
                 ]
             if overrides:
                 live.append(("OVERRIDDEN", ", ".join(overrides)))

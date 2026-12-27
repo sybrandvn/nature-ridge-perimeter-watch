@@ -60,32 +60,41 @@ def test_analyze_clip_applies_cam15_rule_through_production_entry_point():
 
 
 @pytest.mark.parametrize(
-    ("timestamp", "colour_diversity", "uniform_fraction", "category", "reason"),
+    "timestamp,colour_diversity,uniform_fraction,distance,pixels,category,reason",
     [
         (
-            "2026-12-10T17:10:00Z", 0.05, 0.0,
+            "2026-12-10T17:10:00Z", 0.05, 0.0, 0.15, 50,
             "resident_candidate", "inside_only_dusk",
         ),
         (
-            "2026-12-10T17:10:00Z", 0.01, 0.0,
+            "2026-12-10T17:10:00Z", 0.01, 0.0, 0.15, 50,
             "guard_candidate", "inside_only_night",
         ),
         (
-            "2026-12-10T17:10:00Z", 0.05, 0.5,
+            "2026-12-10T17:10:00Z", 0.05, 0.5, 0.15, 0,
             "guard_candidate", "inside_only_green_uniform",
         ),
         (
-            "2026-12-10T03:15:00Z", 0.05, 0.5,
+            "2026-12-10T03:15:00Z", 0.05, 0.5, 0.15, 0,
             "guard_candidate", "inside_only_green_uniform",
         ),
         (
-            "2026-12-10T19:00:00Z", 0.05, 0.0,
+            "2026-12-10T19:00:00Z", 0.05, 0.0, 0.15, 0,
             "guard_candidate", "inside_only_night",
+        ),
+        # Rounded readings from the short dawn patrol and afternoon resident replays.
+        pytest.param(
+            "2026-12-27T03:20:22Z", 0.006, 0.0, 0.144, 35,
+            "guard_candidate", "inside_only_dawn_patrol", id="cam03-26941",
+        ),
+        pytest.param(
+            "2026-12-27T16:50:39Z", 0.047, 0.0, 0.641, 41,
+            "resident_candidate", "inside_only_daylight", id="cam01b-26947",
         ),
     ],
 )
-def test_inside_tagging_at_dawn_and_dusk(
-    timestamp, colour_diversity, uniform_fraction, category, reason
+def test_inside_tagging_with_clip_light_context(
+    timestamp, colour_diversity, uniform_fraction, distance, pixels, category, reason
 ):
     camera = Camera(
         id="cam01",
@@ -102,10 +111,14 @@ def test_inside_tagging_at_dawn_and_dusk(
             "blob_count": 1.0,
             "outside_pixel_fraction": 0.0,
             "zone_classifiable_fraction": 1.0,
+            "median_fence_distance": distance,
+            "outside_frame_fraction": 0.0,
+            "fence_crossed": 0.0,
             "jitter": 0.0,
             "solidity": 1.0,
             "ambient_colour_diversity": colour_diversity,
             "green_uniform_fraction": uniform_fraction,
+            "moving_green_area_fraction": pixels / (320 * 240),
         }
 
     result = analyze_clip(

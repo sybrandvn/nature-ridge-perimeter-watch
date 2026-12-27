@@ -1411,11 +1411,11 @@ def _appearance_features(
     }
 
 
-def _green_clothing_mask(hsv: np.ndarray) -> np.ndarray:
+def _green_clothing_mask(hsv: np.ndarray, *, min_saturation: int = 24) -> np.ndarray:
     """Muted green through cyan in the camera's colour footage."""
     hue, saturation, value = cv2.split(hsv)
     return (
-        (hue >= 26) & (hue <= 83) & (saturation >= 24)
+        (hue >= 26) & (hue <= 83) & (saturation >= min_saturation)
         & (value >= 25) & (value <= 175)
     )
 
@@ -1444,10 +1444,84 @@ def _torso_green_fraction(
     return np.count_nonzero(torso & green & ~background_green[rows, columns]) / pixel_count
 
 
-def _inside_appearance_features(detection: ClipDetection) -> dict[str, float]:
+def _moving_green_area_fraction(
+    detection: ClipDetection,
+    zone: CameraZone,
+    exclude_mask: np.ndarray | None,
+    first_index: int,
+) -> float:
+    """Smaller of two moving green patch areas, as a fraction of the frame.
+
+    A short clip may have only one direct box after exposure settles. Use it
+    to locate the subject, then check the actual pixels on either side of
+    that observation. Never count a predicted box as a second sighting.
+    """
+    x, y, w, h = cv2.boundingRect(detection.frames[first_index].largest)
+    # Leave room for motion and partial detections through the fence wires.
+    pad_x, pad_y = max(w // 2, 12), max(h // 2, 16)
+    left, top = max(0, x - pad_x), max(0, y - pad_y)
+    region = np.s_[top:y + h + pad_y, left:x + w + pad_x]
+    frames = detection.dropped_frames + [f.frame for f in detection.frames]
+    start = len(detection.dropped_frames) + first_index
+    begin = max(0, start - 4)
+    crops = [frame[region] for frame in frames[begin:start + 6]]
+    if len(crops) < 3:
+        return 0.0
+
+    # Subtract the local exposure shift before looking for a darker foreground.
+    # Static green mesh or foliage should disappear from the difference.
+    grey = np.stack([cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) for crop in crops])
+    centred = grey - np.median(grey, axis=(1, 2), keepdims=True)
+    background = np.median(centred, axis=0)
+    width, height = detection.frame_width, detection.frame_height
+    patches = []
+    best_area = 0
+    for index, crop in enumerate(crops):
+        green = _green_clothing_mask(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), min_saturation=16)
+        foreground = green & (background - centred[index] >= 15)
+        if exclude_mask is not None:
+            foreground &= ~exclude_mask[region]
+        count, _, stats, centres = cv2.connectedComponentsWithStats(foreground.astype(np.uint8))
+        if count <= 1:
+            continue
+        largest = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+        area = int(stats[largest, cv2.CC_STAT_AREA])
+        cx, cy = centres[largest] + (left, top)
+        if classify_zone((cx / width, cy / height), zone) != "inside":
+            continue
+        anchored = x <= cx < x + w and y <= cy < y + h
+        # Require a link to the direct box and at least one settled reading.
+        # Reject small shifts from camera jitter and jumps to unrelated objects.
+        if begin + index >= start:
+            for px, py, previous_area, previous_anchored in patches:
+                if not (anchored or previous_anchored):
+                    continue
+                shift = np.hypot(cx - px, cy - py) / height
+                if 0.01 <= shift <= 0.10:
+                    best_area = max(best_area, min(area, previous_area))
+        patches.append((cx, cy, area, anchored))
+    return best_area / (width * height)
+
+
+def _inside_appearance_features(
+    detection: ClipDetection, zone: CameraZone, exclude_mask: np.ndarray | None
+) -> dict[str, float]:
     frames = detection.frames
+    direct = {
+        index
+        for index, frame in enumerate(frames)
+        if frame.largest is not None
+        and frame.centroid is not None
+        and not frame.recovered
+        and not frame.filled_by_reverse
+        and not frame.filled_by_anchor
+        and not _frame_is_merged(detection, frame.index)
+    }
+    moving_green = (
+        _moving_green_area_fraction(detection, zone, exclude_mask, min(direct)) if direct else 0.0
+    )
     if len(frames) < 3:
-        return {}
+        return {"moving_green_area_fraction": moving_green}
 
     # A median of sampled colour frames discounts recurring green fence and foliage.
     samples = [f.frame for f in frames[::max(1, len(frames) // 9)]]
@@ -1455,7 +1529,7 @@ def _inside_appearance_features(detection: ClipDetection) -> dict[str, float]:
     background_green = _green_clothing_mask(cv2.cvtColor(background, cv2.COLOR_BGR2HSV))
     ambient_fractions: list[float] = []
     torso_fractions: list[float] = []
-    for detected in frames:
+    for index, detected in enumerate(frames):
         hsv = cv2.cvtColor(detected.frame, cv2.COLOR_BGR2HSV)
         hue, saturation, value = cv2.split(hsv)
         lit_colour = (saturation > 30) & (value >= 65) & (value <= 245)
@@ -1466,20 +1540,14 @@ def _inside_appearance_features(detection: ClipDetection) -> dict[str, float]:
         ))
         # Demand a second substantial colour band to discount a scene-wide cast.
         ambient_fractions.append(hue_counts[1] / hue.size)
-        if (
-            detected.largest is not None
-            and detected.centroid is not None
-            and not detected.recovered
-            and not detected.filled_by_reverse
-            and not detected.filled_by_anchor
-            and not _frame_is_merged(detection, detected.index)
-        ):
+        if index in direct:
             torso_fractions.append(
                 _torso_green_fraction(hsv, detected.largest, background_green)
             )
 
     return {
         "ambient_colour_diversity": _median(ambient_fractions),
+        "moving_green_area_fraction": moving_green,
         # A single green patch can be compression noise or foreground overlap.
         "green_uniform_fraction": sorted(torso_fractions)[-3] if len(torso_fractions) >= 3 else 0.0,
     }
@@ -1801,7 +1869,7 @@ def features_from_detection(
         and geometry["zone_classifiable_fraction"] > 0.0
         and geometry["outside_pixel_fraction"] == 0.0
     ):
-        inside_appearance = _inside_appearance_features(detection)
+        inside_appearance = _inside_appearance_features(detection, zone, ignore_mask)
 
     return {
         "scored_motion_present": 1.0,

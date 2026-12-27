@@ -1137,7 +1137,7 @@ def test_daylight_hint_does_not_gate_scored_frame_flashlight_features(monkeypatc
     # FFT reductions; daylight_hint does not participate in that feature.
     shift_scores = [result.pop("global_camera_shift_score") for result in out.values()]
     assert max(shift_scores) - min(shift_scores) < 0.01
-    for key in ("ambient_colour_diversity", "green_uniform_fraction"):
+    for key in ("ambient_colour_diversity", "green_uniform_fraction", "moving_green_area_fraction"):
         assert out[None].pop(key) == out[True].pop(key)
         assert key not in out[False]
     assert out[True] == out[None] == out[False]

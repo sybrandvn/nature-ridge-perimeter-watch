@@ -78,6 +78,7 @@ FEATURE_COLUMNS = (
     "color_fraction",
     "ambient_colour_diversity",
     "green_uniform_fraction",
+    "moving_green_area_fraction",
     "green_light_ratio",
     "green_light_flicker",
     "whole_frame_green_ratio",

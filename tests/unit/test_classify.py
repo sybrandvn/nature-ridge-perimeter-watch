@@ -376,6 +376,65 @@ def test_classify_inside_only_daylight_is_resident_candidate():
     assert classify(features) == "resident_candidate"
 
 
+def _dawn_track(**overrides):
+    features = _features(
+        is_daylight=1.0,
+        minutes_from_daylight_boundary=20.0,
+        zone_classifiable_fraction=1.0,
+        outside_frame_fraction=0.0,
+        fence_crossed=0.0,
+        median_fence_distance=0.19,
+        moving_green_area_fraction=0.001,
+    )
+    return {**features, **overrides}
+
+
+@pytest.mark.parametrize("minutes", [0.0, 60.0])
+def test_dawn_patrol_at_inclusive_limits(minutes):
+    features = _dawn_track(
+        minutes_from_daylight_boundary=minutes,
+        median_fence_distance=0.20,
+        moving_green_area_fraction=0.0002,
+    )
+    result = classify_detailed(features)
+    assert result.category == "guard_candidate"
+    assert result.reason == "inside_only_dawn_patrol"
+    assert result.contributing["moving_green_area_fraction"] == 0.0002
+    assert result.contributing["minutes_from_daylight_boundary"] == minutes
+
+
+@pytest.mark.parametrize("overrides", [
+    {"minutes_from_daylight_boundary": 61},
+    {"minutes_from_daylight_boundary": -1},
+    {"moving_green_area_fraction": 0.00019},
+    {"median_fence_distance": 0.21},
+    {"median_fence_distance": 0.31, "green_uniform_fraction": 0.5},
+    {"zone_classifiable_fraction": 0.9, "green_uniform_fraction": 0.5},
+    {"outside_frame_fraction": 0.01, "green_uniform_fraction": 0.5},
+    {"fence_crossed": 1.0, "green_uniform_fraction": 0.5},
+])
+def test_weak_or_conflicting_patrol_evidence_keeps_daylight_resident(overrides):
+    assert classify_detailed(_dawn_track(**overrides)).reason == "inside_only_daylight"
+
+
+def test_moving_green_preserves_dusk_residents_and_higher_priority_alerts():
+    dusk = _dawn_track(is_daylight=0.0, ambient_colour_diversity=0.04)
+    assert classify_detailed(dusk).reason == "inside_only_dusk"
+    outside = _dawn_track(outside_pixel_fraction=1.0, median_fence_distance=0.15)
+    assert classify(outside) == "incident_candidate"
+    assert classify_event([classify(_dawn_track()), "animal_candidate"]) == "animal_candidate"
+
+
+@pytest.mark.parametrize("missing", [
+    "minutes_from_daylight_boundary", "median_fence_distance", "outside_frame_fraction",
+    "fence_crossed", "moving_green_area_fraction",
+])
+def test_dawn_patrol_needs_positive_evidence_from_the_extractor(missing):
+    features = _dawn_track()
+    del features[missing]
+    assert classify(features) == "resident_candidate"
+
+
 def test_classify_inside_only_daylight_key_absent_is_guard_candidate():
     # Callers that never set is_daylight (feature dict predates it) must
     # behave exactly as before -- missing key is not the same as daylight.
@@ -1518,7 +1577,7 @@ def test_reason_no_rule_matched():
     assert result.contributing == {}
 
 
-def test_all_24_reason_codes_are_distinct():
+def test_inside_patrol_reasons_are_distinct_from_other_rules():
     # Guards against a copy-paste reusing a reason code across two branches.
     codes = {
         "no_features",
@@ -1543,7 +1602,10 @@ def test_all_24_reason_codes_are_distinct():
         "outside_person_daylight",
         "jitter_solidity",
         "inside_only_daylight",
+        "inside_only_green_uniform",
+        "inside_only_dawn_patrol",
+        "inside_only_dusk",
         "inside_only_night",
         "no_rule_matched",
     }
-    assert len(codes) == 24
+    assert len(codes) == 27

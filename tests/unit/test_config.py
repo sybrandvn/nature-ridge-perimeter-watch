@@ -774,6 +774,10 @@ _GOLDEN_THRESHOLDS = {
     "neighbour_subject_height_min": 0.9,
     "neighbour_subject_height_max": 2.2,
     "green_uniform_fraction_min": 0.20,
+    "green_uniform_fence_distance_max": 0.30,
+    "dawn_minutes_max": 60.0,
+    "dawn_fence_distance_max": 0.20,
+    "dawn_moving_green_area_fraction_min": 0.0002,
     "resident_dusk_minutes_max": 30.0,
     "resident_dusk_ambient_colour_diversity_min": 0.03,
 }

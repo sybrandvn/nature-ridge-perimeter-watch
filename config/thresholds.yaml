@@ -98,6 +98,13 @@ classification:
     # Green absent from the local background on at least three torso samples.
     # The strongest three-sample reading on a reviewed resident was 0.152.
     green_uniform_fraction_min: 0.20
+    # A lawn crossing can also produce a sustained green reading (cam01b/18117).
+    green_uniform_fence_distance_max: 0.30
+    # The dawn fallback also checks short, partially occluded tracks. Require
+    # two moving green patches of at least 16 pixels each at 320 x 240.
+    dawn_minutes_max: 60
+    dawn_fence_distance_max: 0.20
+    dawn_moving_green_area_fraction_min: 0.0002
 
   environment:
     # classify() docstring, "environment_candidate". A PEAK over frames.

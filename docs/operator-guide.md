@@ -489,8 +489,14 @@ outside, exactly one direct detection over at least three scored frames, at leas
 inferred boxes, and at least two warmup/flare frames. It applies only to cam15 and only immediately
 before an animal/incident result; flashlight rules retain priority. Thresholds live in
 `config/thresholds.yaml`. Missing camera identity or direct-detection counts preserve the previous
-alert behavior. Feature extraction is versioned as `motion-features-v9` so older cached features
-are recomputed; debug render version 3 supplies the same camera identity as live analysis.
+alert behavior. The cam15 release introduced `motion-features-v9` and debug render version 3.
+
+The local daylight patrol update uses `motion-features-v11` and debug render version 5.
+Old cache entries are recomputed on use. In the debug view, check the classification reason,
+uniform fraction and moving green area against the [measurement guide](detection_capability_map.md#9-time-of-day-srcfeaturespy).
+The moving area is a fraction of the full frame. A nonzero value alone does not indicate a
+guard. Daylight, distance from the fence and inside evidence also matter. Updating the
+classifier leaves stored live events and human labels unchanged.
 
 The fixed hypothesis and the implemented rule can both be checked using
 `scripts/analysis/check_environment_hypothesis.py`. Replay the implemented rule against the frozen corpus:

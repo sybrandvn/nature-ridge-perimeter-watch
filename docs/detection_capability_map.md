@@ -222,11 +222,19 @@ whichever cameras have opted in — not all 18).
 
 ## 9. Time of day (`src/features.py`)
 
-`time_of_day`, `is_daylight`, `is_twilight`, `minutes_from_daylight_boundary`, `daylight_hint` — the
-real sun-time signal (not derived from the image) threaded into every `classify()` call as
-`features["is_daylight"]`. Used by the resident/guard daylight split — checked against
-`color_fraction` and rejected, since a guard's own flashlight raises whole-frame saturation the same
-way ambient daylight does.
+`clip_light_context` supplies `is_daylight` and signed `minutes_from_daylight_boundary` using
+the monthly sunrise and sunset estimates. The inside-only fallback uses both. A flashlight
+can raise whole-frame saturation, so `color_fraction` alone cannot establish daylight.
+
+| Measurement | Scope | Use in the final inside-only rule |
+| --- | --- | --- |
+| `green_uniform_fraction` | Single track | Third strongest green torso fraction from direct, unmerged detections, discounting green already present at the same locations. Requires proximity to the fence. |
+| `moving_green_area_fraction` | Single track and nearby frames, including warmup | The smaller green component in the strongest pair at distinct inside positions, divided by frame area. One centre must be in the first direct box. Restricted to a narrower strip near the fence in the first hour after estimated sunrise. |
+| `ambient_colour_diversity` | Whole clip | Median share of the second most prevalent lit hue band. Supports a resident verdict up to 30 minutes after estimated sunset. |
+
+The green checks require a fully classifiable inside silhouette, no outside frames and no
+observed crossing. Green clothes and moving foliage can look similar. These measurements
+support a candidate category and cannot establish a person's role.
 
 ---
 

@@ -1,7 +1,7 @@
 # Next-agent handoff: operate and improve the production watcher
 
-Updated 2026-10-21 after the offline per-object vegetation prototype. The deployment notes below
-that date to September remain historical; no local watcher container was started for this work.
+Updated 2026-12-27 after local daylight patrol validation. The live Oracle watcher still uses
+extractor v9. The new rules have only been exercised offline.
 
 Read `AGENTS.md` for current repository conventions. The authoritative report layout is in
 `data/reports/README.md`: date-first is implemented; topic-first was discussed as a recommendation.
@@ -15,6 +15,25 @@ previous source and validation reports are under the server's
 `data/backups/pre-cam15-20261019T184538Z/`. Ground-truth labels remain identical (1,014 entries).
 On the server, the source update is applied as working-tree changes on top of `b1c8721`;
 preserve and reconcile those changes before a future Git update.
+
+### Daylight patrols, 2026-12-27
+
+- The December 10 green uniform and dusk checks are now supplemented by
+  `inside_only_dawn_patrol`. This checks for a moving green patch near a direct detection
+  during the first hour after estimated sunrise. The two green checks run only in the
+  final inside-only fallback. For measurement details see the [capability map](detection_capability_map.md).
+- Among 12 historical guard-labelled clips classified as residents by v9, the December 10
+  version recovered four and the current version recovers 11. Seven additional clip
+  changes correct two additional event verdicts in the historical sample. Cam01b/17501
+  remains a clip miss and its sibling retains the animal alert. Cam03/9020 retains the
+  December 10 guard verdict despite its resident label. The review note identifies a guard.
+- With cache reads and writes disabled, 1,481 unique clips were replayed. The historical
+  comparison preserved all 86 urgent clip categories and 68 urgent event categories.
+  The three retained December 27 dawn examples became guard candidates and the 18:45 SAST
+  cam01b resident stayed a resident. The dawn examples lack confirmed labels. These are
+  calibration results on a small, selected set. Review new cases before generalising.
+- Local evidence is in `data/reports/investigations/2026-12-27/daylight-patrol/`. Start with
+  `findings.md`. No labels, live outcomes or running services were changed.
 
 ### Repository organization, 2026-10-21
 
@@ -186,12 +205,9 @@ but do not promote the existing backtest or debug scripts into the service.
 
 - Historical detector work is on `main`; the approved cam15 update is deployed as the source
   bundle described above. Reconcile the server's deployed changes before any Git update.
-- `EXTRACTOR_VERSION` is `motion-features-v9` (2026-10-19: added direct detection and scored-frame
-  counts; the prior v8 added `warmup_dynamic_inside_bottom_left_fraction`).
-- Ruff is clean and the full suite is **960 passing tests** as of 2026-10-21; rerun both before
-  deployment or changing behavior because the count grows with each layer.
-- `DEBUG_RENDER_VERSION` is 3. It passes camera identity to the classifier so the cam15 environment
-  rule shown by debug matches the live analysis path; v2 introduced shared warmup observations.
+- Local `EXTRACTOR_VERSION` is `motion-features-v11` and `DEBUG_RENDER_VERSION` is 5.
+  The debug panel includes the uniform score, ambient hue diversity and moving green area.
+- Ruff is clean and **994 tests pass** as of 2026-12-27. Rerun both before deployment.
 - Historical 2026-09-21 labelled extraction/classifier replay: **817 clips**, TP 23 / FP 29 /
   FN 25 / TN 740, precision 0.442, recall 0.479, F1 0.460 (unknowns counted negative).
   This historical snapshot is not directly comparable to the older 708-clip snapshot or the
